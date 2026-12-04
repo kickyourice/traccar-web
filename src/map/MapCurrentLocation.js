@@ -34,8 +34,10 @@ const MapCurrentLocation = () => {
       positionOptions: {
         enableHighAccuracy: true,
         timeout: 5000,
+        maximumAge: 0,
       },
-      trackUserLocation: false,
+      // 持续监听定位，蓝点才能随着移动实时刷新
+      trackUserLocation: true,
     });
 
     // maplibre 控件会直接用原始坐标绘制蓝点并移动镜头，
