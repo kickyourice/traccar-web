@@ -1,8 +1,16 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { useTheme } from '@mui/material/styles';
-import { IconButton, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
+import {
+  IconButton,
+  Checkbox,
+  FormControlLabel,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+} from '@mui/material';
 import GpsFixedIcon from '@mui/icons-material/GpsFixed';
 import LocationSearchingIcon from '@mui/icons-material/LocationSearching';
 import RouteIcon from '@mui/icons-material/Route';
@@ -35,7 +43,8 @@ import MapGeofence from '../map/MapGeofence';
 import scheduleReport from './common/scheduleReport';
 import MapScale from '../map/MapScale';
 import fetchOrThrow from '../common/util/fetchOrThrow';
-import exportExcel from '../common/util/exportExcel';
+import useReportExport from './common/useReportExport';
+import { useRestriction } from '../common/util/permissions';
 import { deviceEquality } from '../common/util/deviceEquality';
 
 const columnsArray = [
@@ -59,7 +68,8 @@ const TripReportPage = () => {
   const navigate = useNavigate();
   const { classes } = useReportStyles();
   const t = useTranslation();
-  const theme = useTheme();
+  const exportReport = useReportExport();
+  const readonly = useRestriction('readonly');
 
   const devices = useSelector((state) => state.devices.items, deviceEquality(['id', 'name']));
 
@@ -105,7 +115,7 @@ const TripReportPage = () => {
           from: selectedItem.startTime,
           to: selectedItem.endTime,
         });
-        const response = await fetchOrThrow(`/api/reports/route?${query.toString()}`, {
+        const response = await fetchOrThrow(`api/reports/route?${query.toString()}`, {
           headers: { Accept: 'application/json' },
           signal,
         });
@@ -123,7 +133,7 @@ const TripReportPage = () => {
     groupIds.forEach((groupId) => query.append('groupId', groupId));
     setLoading(true);
     try {
-      const response = await fetchOrThrow(`/api/reports/trips?${query.toString()}`, {
+      const response = await fetchOrThrow(`api/reports/trips?${query.toString()}`, {
         headers: { Accept: 'application/json' },
       });
       setItems(await response.json());
@@ -132,7 +142,17 @@ const TripReportPage = () => {
     }
   }, []);
 
-  const onExport = useCatch(async () => {
+  const onBusinessChange = useCatch(async (item, business) => {
+    await fetchOrThrow(`api/positions/${item.startPositionId}/business?business=${business}`, {
+      method: 'PUT',
+    });
+    setItems((previous) =>
+      previous.map((entry) => (entry === item ? { ...entry, business } : entry)),
+    );
+    setSelectedItem(null);
+  });
+
+  const onExport = useCatch(async (options) => {
     const sheets = new Map();
     filteredItems.forEach((item) => {
       const deviceName = devices[item.deviceId].name;
@@ -166,7 +186,7 @@ const TripReportPage = () => {
       });
       sheets.get(deviceName).push(row);
     });
-    await exportExcel(t('reportTrips'), 'trips.xlsx', sheets, theme);
+    await exportReport(t('reportTrips'), 'trips', sheets, options);
   });
 
   const onSchedule = useCatch(async (deviceIds, groupIds, report) => {
@@ -253,7 +273,7 @@ const TripReportPage = () => {
               onSchedule={onSchedule}
               deviceType="multiple"
               loading={loading}
-              formats={['xlsx']}
+              formats={['xlsx', 'pdf']}
             >
               <div className={classes.filterItem}>
                 <SelectField
@@ -305,7 +325,25 @@ const TripReportPage = () => {
                     </TableCell>
                     <TableCell>{devices[item.deviceId].name}</TableCell>
                     {columns.map((key) => (
-                      <TableCell key={key}>{formatValue(item, key)}</TableCell>
+                      <TableCell key={key}>
+                        {key === 'business' && !readonly ? (
+                          <FormControlLabel
+                            sx={{ display: 'flex' }}
+                            label={t('positionBusiness')}
+                            slotProps={{ typography: { variant: 'body2' } }}
+                            control={
+                              <Checkbox
+                                size="small"
+                                sx={{ py: 0 }}
+                                checked={item.business}
+                                onChange={(event) => onBusinessChange(item, event.target.checked)}
+                              />
+                            }
+                          />
+                        ) : (
+                          formatValue(item, key)
+                        )}
+                      </TableCell>
                     ))}
                   </TableRow>
                 ))

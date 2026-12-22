@@ -36,7 +36,6 @@ const MapCurrentLocation = () => {
         timeout: 5000,
         maximumAge: 0,
       },
-      // 持续监听定位，蓝点才能随着移动实时刷新
       trackUserLocation: true,
     });
 

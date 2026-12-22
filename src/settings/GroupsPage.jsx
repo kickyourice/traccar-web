@@ -9,7 +9,7 @@ import { useAsyncTask, useScrollToLoad, pageSize } from '../reactHelper';
 import { useTranslation } from '../common/components/LocalizationProvider';
 import PageLayout from '../common/components/PageLayout';
 import SettingsMenu from './components/SettingsMenu';
-import CollectionFab from './components/CollectionFab';
+import AddFab from './components/AddFab';
 import CollectionActions from './components/CollectionActions';
 import TableShimmer from '../common/components/TableShimmer';
 import SearchHeader from './components/SearchHeader';
@@ -22,6 +22,7 @@ const GroupsPage = () => {
   const navigate = useNavigate();
   const t = useTranslation();
 
+  const readonly = useRestriction('readonly');
   const limitCommands = useRestriction('limitCommands');
   const shareDisabled = useSelector((state) => state.session.server.attributes.disableShare);
   const user = useSelector((state) => state.session.user);
@@ -37,7 +38,7 @@ const GroupsPage = () => {
       if (searchKeyword) {
         query.append('keyword', searchKeyword);
       }
-      const response = await fetchOrThrow(`/api/groups?${query.toString()}`, { signal });
+      const response = await fetchOrThrow(`api/groups?${query.toString()}`, { signal });
       const data = await response.json();
       setItems((previous) => (offset ? [...previous, ...data] : data));
       setHasMore(data.length >= pageSize);
@@ -100,7 +101,7 @@ const GroupsPage = () => {
                   customActions={[
                     actionConnections,
                     ...(!limitCommands ? [actionCommand] : []),
-                    ...(!shareDisabled && !user.temporary ? [actionShare] : []),
+                    ...(!readonly && !shareDisabled && !user.temporary ? [actionShare] : []),
                   ]}
                 />
               </TableCell>
@@ -111,7 +112,7 @@ const GroupsPage = () => {
           )}
         </TableBody>
       </Table>
-      <CollectionFab editPath="/settings/group" />
+      <AddFab editPath="/settings/group" />
     </PageLayout>
   );
 };

@@ -8,7 +8,7 @@ import { useTheme } from '@mui/material';
 import MapSwitcher from '../control/MapSwitcher';
 import { useAttributePreference, usePreference } from '../../common/util/preferences';
 import usePersistedState from '../../common/util/usePersistedState';
-import { mapImages } from './preloadImages';
+import preloadImages, { mapImages } from './preloadImages';
 import useMapStyles from './useMapStyles';
 import { useAsyncTask } from '../../reactHelper';
 
@@ -57,7 +57,7 @@ export const useMapReady = () => {
   return mapReady;
 };
 
-const initMap = async () => {
+const initMap = () => {
   if (ready) return;
   if (!map.hasImage('background')) {
     Object.entries(mapImages).forEach(([key, value]) => {
@@ -78,11 +78,11 @@ const MapView = ({ children }) => {
   const mapStyles = useMapStyles();
   const activeMapStyles = useAttributePreference(
     'activeMapStyles',
-    'locationIqStreets,locationIqDark,openFreeMap',
+    'openFreeMap,locationIqStreets,locationIqDark',
   );
   const [selectedStyleId, setSelectedStyleId] = usePersistedState(
     'selectedMapStyle',
-    usePreference('map', 'locationIqStreets'),
+    usePreference('map', 'openFreeMap'),
   );
   const maxZoom = useAttributePreference('web.maxZoom');
 
@@ -93,7 +93,7 @@ const MapView = ({ children }) => {
 
   useAsyncTask(async () => {
     if (theme.direction === 'rtl') {
-      maplibregl.setRTLTextPlugin('/mapbox-gl-rtl-text.js');
+      maplibregl.setRTLTextPlugin(new URL('mapbox-gl-rtl-text.js', document.baseURI).href);
     }
   }, [theme.direction]);
 
@@ -114,28 +114,33 @@ const MapView = ({ children }) => {
     }
   }, [maxZoom]);
 
-  useEffect(() => {
-    const style = styles.find((s) => s.id === selectedStyleId);
-    if (!style) {
-      setSelectedStyleId(styles[0].id);
-      return;
-    }
-    updateReadyValue(false);
-    map.coordinateSystem = style.coordinateSystem;
-    map.setStyle(style.style, { diff: false });
-    map.setTransformRequest(style.transformRequest);
-    let timeoutId;
-    const waiting = () => {
-      if (!map.loaded()) {
-        timeoutId = setTimeout(waiting, 33);
-      } else {
-        initMap();
-        updateReadyValue(true);
+  useAsyncTask(
+    async ({ signal }) => {
+      const style = styles.find((s) => s.id === selectedStyleId);
+      if (!style) {
+        setSelectedStyleId(styles[0].id);
+        return;
       }
-    };
-    map.once('styledata', waiting);
-    return () => clearTimeout(timeoutId);
-  }, [styles, selectedStyleId, setSelectedStyleId]);
+      updateReadyValue(false);
+      map.coordinateSystem = style.coordinateSystem;
+      map.setStyle(style.style, { diff: false });
+      map.setTransformRequest(style.transformRequest);
+      await preloadImages();
+      let timeoutId;
+      const waiting = () => {
+        if (signal.aborted) return;
+        if (!map.loaded()) {
+          timeoutId = setTimeout(waiting, 33);
+        } else {
+          initMap();
+          updateReadyValue(true);
+        }
+      };
+      waiting();
+      return () => clearTimeout(timeoutId);
+    },
+    [styles, selectedStyleId, setSelectedStyleId],
+  );
 
   useLayoutEffect(() => {
     const currentEl = containerRef.current;

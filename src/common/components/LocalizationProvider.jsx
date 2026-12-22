@@ -1,8 +1,12 @@
 import { createContext, use, useEffect, useMemo, Suspense } from 'react';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import dayjs from 'dayjs';
 import usePersistedState from '../util/usePersistedState';
 import Loader from './Loader';
+import { useAsyncTask } from '../../reactHelper';
+import { sessionActions } from '../../store';
+import fetchOrThrow from '../util/fetchOrThrow';
+import { useRestriction } from '../util/permissions';
 
 import en from '../../resources/l10n/en.json';
 import 'dayjs/locale/en';
@@ -152,7 +156,6 @@ const getDefaultLanguage = () => {
   const browserLanguages = window.navigator.languages ? window.navigator.languages.slice() : [];
   const browserLanguage = window.navigator.userLanguage || window.navigator.language;
   browserLanguages.push(browserLanguage);
-  browserLanguages.push(browserLanguage.substring(0, 2));
 
   for (let i = 0; i < browserLanguages.length; i += 1) {
     let language = browserLanguages[i].replace('-', '_');
@@ -160,7 +163,7 @@ const getDefaultLanguage = () => {
       return language;
     }
     if (language.length > 2) {
-      language = language.substring(0, 2);
+      language = language.split('_')[0];
       if (language in languages) {
         return language;
       }
@@ -200,16 +203,33 @@ const ResolvedLocalizationProvider = ({ language, setLocalLanguage, children }) 
 };
 
 export const LocalizationProvider = ({ children }) => {
-  const remoteLanguage = useSelector((state) => {
-    const serverLanguage = state.session.server?.attributes?.language;
-    const userLanguage = state.session.user?.attributes?.language;
-    const targetLanguage = userLanguage || serverLanguage;
-    return targetLanguage && targetLanguage in languages ? targetLanguage : null;
-  });
+  const dispatch = useDispatch();
+  const user = useSelector((state) => state.session.user);
+  const readonly = useRestriction('readonly');
+  const serverLanguage = useSelector((state) => state.session.server?.attributes?.language);
+  const targetLanguage = user?.attributes?.language || serverLanguage;
+  const remoteLanguage = targetLanguage && targetLanguage in languages ? targetLanguage : null;
 
   const [localLanguage, setLocalLanguage] = usePersistedState('language', getDefaultLanguage());
 
   const language = remoteLanguage || localLanguage;
+
+  useAsyncTask(
+    async ({ signal }) => {
+      if (user && !readonly && !user.attributes.language && !serverLanguage) {
+        const response = await fetchOrThrow(`api/users/${user.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...user, attributes: { ...user.attributes, language } }),
+          signal,
+        });
+        const updatedUser = await response.json();
+        signal.throwIfAborted();
+        dispatch(sessionActions.updateUser(updatedUser));
+      }
+    },
+    [user, readonly, serverLanguage, language, dispatch],
+  );
 
   return (
     <Suspense fallback={<Loader />}>

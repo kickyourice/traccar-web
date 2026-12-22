@@ -1,6 +1,5 @@
-import '@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.css';
 import * as maplibregl from 'maplibre-gl';
-import MapboxDraw from '@mapbox/mapbox-gl-draw';
+import MapboxDraw from './MapDraw';
 import { useEffect, useMemo, useState } from 'react';
 import Tooltip from '@mui/material/Tooltip';
 
@@ -14,10 +13,6 @@ import { useCatchCallback } from '../../reactHelper';
 import drawTheme from './theme';
 import { useTranslation } from '../../common/components/LocalizationProvider';
 import fetchOrThrow from '../../common/util/fetchOrThrow';
-
-MapboxDraw.constants.classes.CONTROL_BASE = 'maplibregl-ctrl';
-MapboxDraw.constants.classes.CONTROL_PREFIX = 'maplibregl-ctrl-';
-MapboxDraw.constants.classes.CONTROL_GROUP = 'maplibregl-ctrl-group';
 
 const MapGeofenceEdit = ({ selectedGeofenceId }) => {
   const theme = useTheme();
@@ -61,7 +56,7 @@ const MapGeofenceEdit = ({ selectedGeofenceId }) => {
   const geofences = useSelector((state) => state.geofences.items);
 
   const refreshGeofences = useCatchCallback(async () => {
-    const response = await fetchOrThrow('/api/geofences');
+    const response = await fetchOrThrow('api/geofences');
     dispatch(geofencesActions.refresh(await response.json()));
   }, [dispatch]);
 
@@ -87,7 +82,7 @@ const MapGeofenceEdit = ({ selectedGeofenceId }) => {
       const newItem = { name: t('sharedGeofence'), area: geometryToArea(feature.geometry) };
       draw.delete(feature.id);
       try {
-        const response = await fetchOrThrow('/api/geofences', {
+        const response = await fetchOrThrow('api/geofences', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(newItem),
@@ -107,7 +102,7 @@ const MapGeofenceEdit = ({ selectedGeofenceId }) => {
     const listener = async (event) => {
       const feature = event.features[0];
       try {
-        await fetchOrThrow(`/api/geofences/${feature.id}`, { method: 'DELETE' });
+        await fetchOrThrow(`api/geofences/${feature.id}`, { method: 'DELETE' });
         refreshGeofences();
       } catch (error) {
         dispatch(messagesActions.push(error.message));
@@ -125,7 +120,7 @@ const MapGeofenceEdit = ({ selectedGeofenceId }) => {
       if (item) {
         const updatedItem = { ...item, area: geometryToArea(feature.geometry) };
         try {
-          await fetchOrThrow(`/api/geofences/${feature.id}`, {
+          await fetchOrThrow(`api/geofences/${feature.id}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(updatedItem),

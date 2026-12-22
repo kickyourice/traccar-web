@@ -5,6 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { viteStaticCopy } from 'vite-plugin-static-copy';
 
 export default defineConfig(() => ({
+  base: './',
   server: {
     port: 3000,
     proxy: {
@@ -20,10 +21,11 @@ export default defineConfig(() => ({
     svgr(),
     react(),
     VitePWA({
+      injectRegister: false,
       includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png'],
       workbox: {
-        navigateFallbackDenylist: [/^\/api/],
-        globPatterns: ['**/*.{js,css,html,woff,woff2,mp3}'],
+        navigateFallbackDenylist: [/\/api(\/|$)/],
+        globPatterns: ['**/*.{js,css,html,ttf,woff,woff2,mp3}'],
       },
       manifest: {
         short_name: '${title}',
